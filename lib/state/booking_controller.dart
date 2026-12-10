@@ -51,7 +51,23 @@ class BookingController extends ChangeNotifier {
     try {
       final saved = await _storageService.loadRooms();
       if (saved.isNotEmpty) {
-        _rooms = saved;
+        bool hadPlaceholderText = false;
+        final sanitized = <RoomBooking>[];
+        for (var i = 0; i < saved.length; i++) {
+          final room = saved[i];
+          if (ApiService.isPlaceholderLatinRoom(room)) {
+            hadPlaceholderText = true;
+            sanitized.add(
+              ApiService.sanitizeLegacyPlaceholderRoom(room, fallbackIndex: i),
+            );
+          } else {
+            sanitized.add(room);
+          }
+        }
+        _rooms = sanitized;
+        if (hadPlaceholderText) {
+          await _storageService.saveRooms(_rooms);
+        }
       } else {
         final fetched = await _apiService.fetchInitialRooms();
         _rooms = fetched;

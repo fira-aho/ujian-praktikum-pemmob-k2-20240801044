@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:uprak/l10n/app_localizations.dart';
 import 'package:uprak/models/room_booking.dart';
 import 'package:uprak/screens/home_shell.dart';
@@ -88,6 +91,35 @@ void main() {
       expect(room.latitude, -6.1754);
       expect(room.longitude, 106.8272);
     });
+
+    test('maps JSONPlaceholder Latin posts to readable campus study rooms',
+        () async {
+      final mockClient = MockClient((request) async {
+        final posts = [
+          {
+            'id': 1,
+            'title':
+                'sunt aut facere repellat provident occaecati excepturi optio reprehenderit',
+            'body': 'quia et suscipit\nsuscipit recusandae',
+          },
+          {
+            'id': 2,
+            'title': 'qui est esse',
+            'body': 'est rerum tempore vitae',
+          },
+        ];
+        return http.Response(jsonEncode(posts), 200);
+      });
+
+      final api = ApiService(client: mockClient);
+      final rooms = await api.fetchInitialRooms();
+
+      expect(rooms.length, 2);
+      expect(rooms[0].roomName, 'Ruang Diskusi Perpus A');
+      expect(rooms[0].notes, 'Kapasitas 6 orang, AC, proyektor, papan tulis');
+      expect(rooms[1].roomName, 'Ruang Diskusi Perpus B');
+      expect(rooms[1].notes, 'Kapasitas 8 orang, meja bundar, Wi-Fi kampus');
+    });
   });
 
   group('2. Unit Test Ringkasan Reservasi', () {
@@ -114,6 +146,37 @@ void main() {
 
       await controller.cancelBooking(1);
       expect(countBookedRooms(controller.rooms), 1);
+    });
+
+    test('sanitizes cached JSONPlaceholder Latin rooms while keeping bookings',
+        () async {
+      final storage = FakeStorageService();
+      storage.stored = const [
+        RoomBooking(
+          id: 1,
+          roomName:
+              'sunt aut facere repellat provident occaecati excepturi optio reprehenderit',
+          notes: 'quia et suscipit',
+          bookerName: 'Siti Aminah',
+          isBooked: true,
+        ),
+      ];
+
+      final controller = BookingController(
+        apiService: FakeApiService([]),
+        storageService: storage,
+        locationService: FakeLocationService(),
+      );
+
+      await controller.initializeRooms();
+
+      expect(controller.rooms.first.roomName, 'Ruang Diskusi Perpus A');
+      expect(
+        controller.rooms.first.notes,
+        'Kapasitas 6 orang, AC, proyektor, papan tulis',
+      );
+      expect(controller.rooms.first.isBooked, true);
+      expect(controller.rooms.first.bookerName, 'Siti Aminah');
     });
   });
 
